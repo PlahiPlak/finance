@@ -28,6 +28,8 @@
          font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .wrap { max-width: 560px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; }
   .quick { display: flex; gap: 8px; } .quick input { flex: 1; margin-top: 0; } .quick button { width: auto; margin: 0; padding: 0 16px; }
+  .balcard { cursor: pointer; } .balcard small { color: var(--hint); font-size: 13px; display: block; }
+  .balcard .big { font-size: 26px; font-weight: 700; margin-top: 2px; } .balcard .edit { color: var(--accent); font-size: 13px; float: right; }
   .warnbox { background: color-mix(in srgb, var(--amber) 18%, var(--card)); border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
   .card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
   h2 { font-size: 13px; font-weight: 600; color: var(--hint); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 10px; }
@@ -97,6 +99,7 @@
   <!-- ДОБАВИТЬ -->
   <section class="page on" id="p-add">
     <div class="warnbox" id="backupWarn" style="display:none"></div>
+    <div class="card balcard" id="balCard"></div>
     <div class="card">
       <h2>Быстрый ввод</h2>
       <div class="quick"><input class="f" id="quick" placeholder="350 кофе  или  +85000 зарплата" autocomplete="off" enterkeyhint="done">
@@ -123,6 +126,7 @@
   <!-- АНАЛИТИКА -->
   <section class="page" id="p-stats">
     <div class="month"><button id="mPrev">‹</button><div id="mTitle"></div><button id="mNext">›</button></div>
+    <div class="card balcard" id="balCardStats" style="display:none"></div>
     <div class="stats">
       <div class="stat"><small>Доходы</small><div class="pos" id="sInc"></div></div>
       <div class="stat"><small>Расходы</small><div class="neg" id="sExp"></div></div>
@@ -174,6 +178,7 @@
       <button class="btn ghost" id="exportCsv">📄 Выгрузить таблицу (Excel)</button>
     </div>
     <div class="card"><h2>Прочее</h2>
+      <button class="btn ghost" id="setBalance">💰 Сколько денег сейчас: <span id="balName"></span></button>
       <button class="btn ghost" id="setCurrency">Валюта: <span id="curName"></span></button>
       <button class="btn ghost" id="wipe" style="color:var(--red)">Удалить все данные</button>
     </div>
@@ -258,7 +263,7 @@ async function save() {
   await post('/api/tx', {type: txType, amount, category: curCat, note: $('#note').value, date: $('#date').value});
   haptic('success');
   toast(`${txType === 'expense' ? 'Расход' : 'Доход'} ${fmt(parseFloat(amount))} сохранён`);
-  $('#amount').value = ''; $('#note').value = ''; $('#amount').blur();
+  $('#amount').value = ''; $('#note').value = ''; $('#amount').blur(); renderBalance();
 }
 $('#saveBtn').onclick = save;
 $('#amount').addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
@@ -346,7 +351,7 @@ async function loadHist() {
   }).join('');
   $('#hist').querySelectorAll('.x').forEach(b => b.onclick = async () => {
     if (!await confirmBox('Удалить эту запись?')) return;
-    await del('/api/tx/' + b.dataset.id); haptic('success'); loadHist();
+    await del('/api/tx/' + b.dataset.id); haptic('success'); loadHist(); renderBalance();
   });
 }
 $('#hPrev').onclick = () => { hym = ymShift(hym, -1); loadHist(); };
@@ -393,7 +398,7 @@ async function quickAdd() {
   await post('/api/tx', p);
   haptic('success');
   toast(`${p.type === 'expense' ? 'Расход' : 'Доход'} ${fmt(p.amount)} · ${META[p.type][p.category]} ${p.category}`);
-  $('#quick').value = ''; $('#quick').blur(); checkBackup();
+  $('#quick').value = ''; $('#quick').blur(); checkBackup(); renderBalance();
 }
 $('#quickBtn').onclick = quickAdd;
 $('#quick').addEventListener('keydown', e => { if (e.key === 'Enter') quickAdd(); });
@@ -408,6 +413,7 @@ async function shareOrDownload(name, text, mime) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
 }
 async function loadSettings() {
+  renderBalance();
   const s = Store.stats();
   const est = await navigator.storage?.estimate?.().catch(() => null);
   const persisted = await navigator.storage?.persisted?.().catch(() => false);
@@ -430,6 +436,29 @@ $('#importFile').onchange = async e => {
   catch (err) { toast('Не получилось прочитать файл'); haptic('error'); }
 };
 $('#exportCsv').onclick = () => shareOrDownload(`finance-${Store.today()}.csv`, Store.exportCsv(), 'text/csv');
+// ---------- сколько денег сейчас ----------
+function renderBalance() {
+  const b = Store.currentBalance();
+  const html = b == null
+    ? `<small>Сколько у вас денег сейчас</small><div style="color:var(--accent);font-weight:600;margin-top:4px">Указать сумму →</div>`
+    : `<span class="edit">изменить</span><small>Сейчас у меня</small><div class="big ${b < 0 ? 'neg' : ''}">${fmt(b)}</div>`;
+  $('#balCard').innerHTML = html;
+  $('#balCardStats').innerHTML = html; $('#balCardStats').style.display = b == null ? 'none' : '';
+  if ($('#balName')) $('#balName').textContent = b == null ? 'не указано' : fmt(b);
+}
+async function editBalance() {
+  const b = Store.currentBalance();
+  const v = await ask('Сколько у вас денег сейчас?',
+    'Все деньги вместе: карты, наличные, накопительные счета. Дальше сумма будет меняться сама с каждой записью. Пусто — убрать.',
+    b == null ? '' : String(b));
+  if (v === null) return;
+  try { await Store.setBalance(v); } catch (e) { toast(e.message); haptic('error'); return; }
+  haptic('success'); toast('Сумма сохранена'); renderBalance();
+  if ($('#p-stats').classList.contains('on')) loadStats();
+}
+$('#balCard').onclick = editBalance; $('#balCardStats').onclick = editBalance;
+$('#setBalance').onclick = editBalance;
+
 $('#setCurrency').onclick = async () => {
   const v = await ask('Валюта', 'Например: ₽, $, €, ₸', Store.currency(), 'text');
   if (v && v.trim()) { await Store.setCurrency(v.trim().slice(0, 4)); META = await api('/api/meta'); loadSettings(); renderCats(); }
@@ -454,7 +483,7 @@ function checkBackup() {
   }
   $('#date').value = Store.today(); $('#date').max = Store.today();
   $('#amount').placeholder = '0 ' + META.currency;
-  renderCats(); checkBackup();
+  renderCats(); checkBackup(); renderBalance();
   navigator.storage?.persist?.().catch(() => {});
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

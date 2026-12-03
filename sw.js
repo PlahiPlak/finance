@@ -1,5 +1,5 @@
 // Офлайн-кэш: после первого открытия приложение работает без интернета.
-const CACHE = 'finance-v1';
+const CACHE = 'finance-v2';
 const FILES = ['./', 'index.html', 'store.js', 'chart.umd.min.js', 'manifest.webmanifest',
                'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 

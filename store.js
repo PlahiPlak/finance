@@ -35,7 +35,7 @@ const Store = (() => {
     'Продажа вещей': ['авито', 'продал', 'продаж'],
   };
 
-  let S = {tx: [], goals: [], budgets: {}, nextId: 1, currency: '₽', lastBackup: null};
+  let S = {tx: [], goals: [], budgets: {}, nextId: 1, currency: '₽', lastBackup: null, balance: null};
   let idb = null;
 
   // ---------- сохранение ----------
@@ -112,6 +112,25 @@ const Store = (() => {
     return {type, amount, category, note: rest, date: iso(d)};
   }
 
+  // ---------- сколько денег сейчас ----------
+  // Пользователь указывает сумму «на сейчас»; все записи, добавленные после этого, её меняют.
+  function currentBalance() {
+    if (!S.balance) return null;
+    const delta = S.tx.filter(t => t.created_at > S.balance.at)
+      .reduce((a, t) => a + (t.type === 'income' ? t.amount : -t.amount), 0);
+    return r2(S.balance.amount + delta);
+  }
+  async function setBalance(v) {
+    const raw = String(v ?? '').replace(/\s/g, '').replace(',', '.');
+    if (raw === '') S.balance = null;
+    else {
+      const a = parseFloat(raw);
+      if (!isFinite(a) || Math.abs(a) >= 1e12) err('Неверная сумма');
+      S.balance = {amount: r2(a), at: new Date().toISOString()};
+    }
+    await persist();
+  }
+
   // ---------- аналитика ----------
   function monthlyTotals(n = 6) {
     const out = []; let ym = today().slice(0, 7);
@@ -149,7 +168,7 @@ const Store = (() => {
       avg_daily_expense: r2(avgDaily), forecast_expense: r2(isCurrent ? fixed + avgDaily * last : expense),
       days_left: isCurrent ? last - daysPassed : 0, days_passed: daysPassed,
       split: {needs: r2(needs), wants: r2(expense - needs), savings: r2(Math.max(balance, 0))},
-      trend: monthlyTotals(6), goals: S.goals, count: txs.length,
+      trend: monthlyTotals(6), goals: S.goals, count: txs.length, current_balance: currentBalance(),
     };
     s.advice = advice(s);
     return s;
@@ -193,6 +212,13 @@ const Store = (() => {
       else if (avgSave > 0) tips.push(`🎯 «${g.name}»: осталось ${money_(left)}. При среднем остатке ${money_(avgSave)} в месяц — примерно ${(left / avgSave).toFixed(1).replace('.', ',')} мес.`);
       else tips.push(`🎯 «${g.name}»: осталось ${money_(left)}. Сейчас в среднем ничего не остаётся — начните откладывать фиксированную сумму в день зарплаты.`);
     }
+    const bal = s.current_balance;
+    if (bal != null && bal < 0) tips.push(`⚠️ Сейчас у вас минус ${money_(-bal)}. Сначала закройте долг, потом копите.`);
+    else if (bal != null && avgExp > 0) {
+      const months = bal / avgExp;
+      tips.push(`💰 Сейчас у вас ${money_(bal)} — этого хватит примерно на ${months < 1 ? Math.round(months * 30) + ' дн.' : months.toFixed(1).replace('.', ',') + ' мес.'} при ваших обычных расходах.` +
+        (months < 3 ? ` До минимальной подушки (3 месяца) не хватает ${money_(avgExp * 3 - bal)}.` : months >= 6 ? ' Подушка уже есть — излишек можно вложить, чтобы он приносил доход.' : ''));
+    }
     if (avgExp > 0 && !s.goals.some(g => g.name.toLowerCase().includes('подушк')))
       tips.push(`Финансовая подушка — 3–6 месячных расходов: ${money_(avgExp * 3)}–${money_(avgExp * 6)}. Если её ещё нет, создайте такую цель на вкладке «Цели».`);
     return tips;
@@ -204,7 +230,7 @@ const Store = (() => {
     const month = q.get('month') || today().slice(0, 7);
     let m;
     if (method === 'GET' && p === '/api/meta')
-      return {expense: EXPENSE, income: INCOME, currency: S.currency, today: today(), budgets: {...S.budgets}};
+      return {expense: EXPENSE, income: INCOME, currency: S.currency, today: today(), budgets: {...S.budgets}, balance: currentBalance()};
     if (method === 'GET' && p === '/api/summary') return summary(month);
     if (method === 'GET' && p === '/api/tx')
       return inMonth(month).sort((a, b) => b.tx_date.localeCompare(a.tx_date) || b.id - a.id);
@@ -252,7 +278,7 @@ const Store = (() => {
     if (!Array.isArray(d.tx) || !Array.isArray(d.goals)) throw new Error('bad');
     const maxId = Math.max(0, ...d.tx.map(t => t.id), ...d.goals.map(g => g.id));
     S = {tx: d.tx, goals: d.goals, budgets: d.budgets || {}, nextId: Math.max(d.nextId || 1, maxId + 1),
-         currency: d.currency || '₽', lastBackup: S.lastBackup};
+         currency: d.currency || '₽', lastBackup: S.lastBackup, balance: d.balance || null};
     await persist(); return S.tx.length;
   }
   function exportCsv() {
@@ -264,9 +290,9 @@ const Store = (() => {
   }
   async function markBackup() { S.lastBackup = Date.now(); await persist(); }
   async function setCurrency(c) { S.currency = c; await persist(); }
-  async function wipe() { S = {tx: [], goals: [], budgets: {}, nextId: 1, currency: S.currency, lastBackup: null}; await persist(); }
+  async function wipe() { S = {tx: [], goals: [], budgets: {}, nextId: 1, currency: S.currency, lastBackup: null, balance: null}; await persist(); }
   const stats = () => ({tx: S.tx.length, goals: S.goals.length, lastBackup: S.lastBackup});
   const currency = () => S.currency;
 
-  return {init, handle, money, today, parseQuick, exportJson, importJson, exportCsv, markBackup, setCurrency, wipe, stats, currency, summary};
+  return {init, handle, money, today, currentBalance, setBalance, parseQuick, exportJson, importJson, exportCsv, markBackup, setCurrency, wipe, stats, currency, summary};
 })();
