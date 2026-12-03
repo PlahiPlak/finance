@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Мои финансы</title>
+<meta name="theme-color" content="#f1f3f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Финансы">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<script src="chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #ffffff; --bg2: #f1f3f6; --text: #111418; --hint: #8a929c;
+    --accent: #2f80ed; --accent-text: #ffffff; --card: #ffffff;
+    --red: #e5484d; --green: #2eae6d; --amber: #e8a317;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #181b20; --bg2: #0f1115; --text: #eceff3; --hint: #8b939e; --card: #1b1e24; --accent: #4c94ff; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg2); color: var(--text);
+         font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 560px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; }
+  .quick { display: flex; gap: 8px; } .quick input { flex: 1; margin-top: 0; } .quick button { width: auto; margin: 0; padding: 0 16px; }
+  .warnbox { background: color-mix(in srgb, var(--amber) 18%, var(--card)); border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+  .card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  h2 { font-size: 13px; font-weight: 600; color: var(--hint); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 10px; }
+  .tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--bg);
+          border-top: 1px solid color-mix(in srgb, var(--hint) 25%, transparent); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+  .tabs button { flex: 1; border: 0; background: none; color: var(--hint); padding: 8px 0 10px; font-size: 11px; }
+  .tabs button span { display: block; font-size: 20px; }
+  .tabs button.on { color: var(--accent); }
+  .page { display: none; } .page.on { display: block; }
+
+  .seg { display: flex; background: var(--bg2); border-radius: 10px; padding: 3px; margin-bottom: 12px; }
+  .seg button { flex: 1; border: 0; background: none; padding: 8px; border-radius: 8px; color: var(--text); font-size: 15px; }
+  .seg button.on { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .amount { width: 100%; border: 0; background: none; color: var(--text); font-size: 36px; font-weight: 700;
+            text-align: center; outline: none; padding: 6px 0; }
+  .cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .cat { border: 1.5px solid transparent; background: var(--bg2); color: var(--text); border-radius: 12px;
+         padding: 8px 2px; font-size: 11px; text-align: center; min-height: 62px; }
+  .cat b { display: block; font-size: 22px; font-weight: 400; }
+  .cat.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
+  input.f, select.f { width: 100%; padding: 11px 12px; border-radius: 10px; border: 0; background: var(--bg2);
+                      color: var(--text); font-size: 15px; margin-top: 8px; outline: none; font-family: inherit; }
+  .btn { width: 100%; border: 0; border-radius: 12px; padding: 13px; background: var(--accent); color: var(--accent-text);
+         font-size: 16px; font-weight: 600; margin-top: 12px; }
+  .btn.ghost { background: var(--bg2); color: var(--accent); }
+
+  .month { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .month button { border: 0; background: var(--card); color: var(--accent); width: 40px; height: 36px; border-radius: 10px; font-size: 18px; }
+  .month button:disabled { opacity: .3; }
+  .month div { font-weight: 600; font-size: 17px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .stat { background: var(--card); border-radius: 14px; padding: 12px; }
+  .stat small { color: var(--hint); font-size: 12px; } .stat div { font-size: 19px; font-weight: 700; margin-top: 2px; }
+  .pos { color: var(--green); } .neg { color: var(--red); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+  .row + .row { border-top: 1px solid color-mix(in srgb, var(--hint) 15%, transparent); }
+  .row .ic { font-size: 22px; width: 30px; text-align: center; }
+  .row .mid { flex: 1; min-width: 0; }
+  .row .mid small { color: var(--hint); display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #goals .row .mid small { white-space: normal; }
+  .row .sum { font-weight: 600; white-space: nowrap; }
+  .bar { height: 6px; background: var(--bg2); border-radius: 3px; margin-top: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  .bar i.over { background: var(--red); } .bar i.warn { background: var(--amber); }
+  .x { border: 0; background: none; color: var(--hint); font-size: 18px; padding: 4px 6px; }
+  .tip { padding: 10px 12px; background: var(--bg2); border-radius: 10px; margin-bottom: 8px; font-size: 14px; }
+  .day { color: var(--hint); font-size: 13px; font-weight: 600; margin: 12px 0 2px; display: flex; justify-content: space-between; }
+  .empty { text-align: center; color: var(--hint); padding: 26px 0; }
+  .split { display: flex; height: 12px; border-radius: 6px; overflow: hidden; margin: 6px 0 8px; background: var(--bg2); }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--hint); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+  canvas { max-height: 230px; }
+  .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: rgba(20,20,20,.88);
+           color: #fff; padding: 9px 16px; border-radius: 20px; width: max-content; max-width: 90vw; text-align: center; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  .toast.on { opacity: 1; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; align-items: flex-end; z-index: 30; }
+  .modal.on { display: flex; }
+  .sheet { background: var(--card); width: 100%; max-width: 560px; margin: 0 auto; border-radius: 16px 16px 0 0;
+           padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .sheet h3 { margin: 0 0 4px; font-size: 17px; }
+  .sheet .btns { display: flex; gap: 8px; } .sheet .btns .btn { flex: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ДОБАВИТЬ -->
+  <section class="page on" id="p-add">
+    <div class="warnbox" id="backupWarn" style="display:none"></div>
+    <div class="card">
+      <h2>Быстрый ввод</h2>
+      <div class="quick"><input class="f" id="quick" placeholder="350 кофе  или  +85000 зарплата" autocomplete="off" enterkeyhint="done">
+        <button class="btn" id="quickBtn">✓</button></div>
+    </div>
+    <div class="card">
+      <div class="seg" id="typeSeg">
+        <button data-t="expense" class="on">Расход</button>
+        <button data-t="income">Доход</button>
+      </div>
+      <input class="amount" id="amount" inputmode="decimal" placeholder="0 ₽" autocomplete="off">
+    </div>
+    <div class="card">
+      <h2>Категория</h2>
+      <div class="cats" id="cats"></div>
+    </div>
+    <div class="card">
+      <input class="f" id="note" placeholder="Комментарий (необязательно)" maxlength="200" style="margin-top:0">
+      <input class="f" id="date" type="date">
+      <button class="btn" id="saveBtn">Сохранить</button>
+    </div>
+  </section>
+
+  <!-- АНАЛИТИКА -->
+  <section class="page" id="p-stats">
+    <div class="month"><button id="mPrev">‹</button><div id="mTitle"></div><button id="mNext">›</button></div>
+    <div class="stats">
+      <div class="stat"><small>Доходы</small><div class="pos" id="sInc"></div></div>
+      <div class="stat"><small>Расходы</small><div class="neg" id="sExp"></div></div>
+      <div class="stat"><small>Остаток</small><div id="sBal"></div></div>
+      <div class="stat"><small>Сохранено от дохода</small><div id="sRate"></div></div>
+    </div>
+    <div class="card" id="forecastCard"><h2>Темп трат</h2><div id="forecast"></div></div>
+    <div class="card"><h2>💡 Советы</h2><div id="advice"></div></div>
+    <div class="card"><h2>Куда ушли деньги</h2><canvas id="pie"></canvas><div id="expCats" style="margin-top:8px"></div>
+      <div style="color:var(--hint);font-size:12px;margin-top:6px">Нажмите на категорию, чтобы задать месячный лимит</div></div>
+    <div class="card"><h2>Откуда пришли</h2><div id="incCats"></div></div>
+    <div class="card"><h2>Правило 50 / 30 / 20</h2>
+      <div class="split" id="split"></div>
+      <div class="legend"><span><i style="background:#2f80ed"></i>Нужное (цель ≤50%)</span>
+        <span><i style="background:#e8a317"></i>Желания (≤30%)</span><span><i style="background:#2eae6d"></i>Накопления (≥20%)</span></div>
+      <div id="splitText" style="font-size:13px;margin-top:8px"></div>
+    </div>
+    <div class="card"><h2>Расходы по дням</h2><canvas id="daily"></canvas></div>
+    <div class="card"><h2>Последние 6 месяцев</h2><canvas id="trend"></canvas></div>
+  </section>
+
+  <!-- ИСТОРИЯ -->
+  <section class="page" id="p-hist">
+    <div class="month"><button id="hPrev">‹</button><div id="hTitle"></div><button id="hNext">›</button></div>
+    <div class="card" id="hist"></div>
+  </section>
+
+  <!-- ЦЕЛИ -->
+  <section class="page" id="p-goals">
+    <div class="card"><h2>Мои цели</h2><div id="goals"></div></div>
+    <div class="card"><h2>Новая цель</h2>
+      <input class="f" id="gName" placeholder="Например: Подушка безопасности" maxlength="60" style="margin-top:0">
+      <input class="f" id="gTarget" inputmode="decimal" placeholder="Сумма, ₽">
+      <input class="f" id="gDeadline" type="date" title="Срок (необязательно)">
+      <button class="btn" id="gAdd">Создать цель</button>
+    </div>
+  </section>
+  <!-- НАСТРОЙКИ -->
+  <section class="page" id="p-set">
+    <div class="card"><h2>Где хранятся данные</h2>
+      <div style="font-size:14px">Все записи хранятся <b>только на этом телефоне</b>, в памяти приложения. Никуда не отправляются, интернет не нужен.</div>
+      <div id="storeInfo" style="color:var(--hint);font-size:13px;margin-top:8px"></div>
+    </div>
+    <div class="card"><h2>Резервная копия</h2>
+      <div style="font-size:14px">Если удалить приложение или очистить данные браузера, записи пропадут. Раз в месяц сохраняйте копию в «Файлы», iCloud или себе в Telegram.</div>
+      <button class="btn" id="exportJson">💾 Сохранить копию</button>
+      <button class="btn ghost" id="importJson">📂 Восстановить из копии</button>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+      <button class="btn ghost" id="exportCsv">📄 Выгрузить таблицу (Excel)</button>
+    </div>
+    <div class="card"><h2>Прочее</h2>
+      <button class="btn ghost" id="setCurrency">Валюта: <span id="curName"></span></button>
+      <button class="btn ghost" id="wipe" style="color:var(--red)">Удалить все данные</button>
+    </div>
+  </section>
+</div>
+
+<nav class="tabs">
+  <button data-p="add" class="on"><span>➕</span>Добавить</button>
+  <button data-p="stats"><span>📊</span>Аналитика</button>
+  <button data-p="hist"><span>📜</span>История</button>
+  <button data-p="goals"><span>🎯</span>Цели</button>
+  <button data-p="set"><span>⚙️</span>Ещё</button>
+</nav>
+<div class="toast" id="toast"></div>
+<div class="modal" id="modal"><div class="sheet">
+  <h3 id="mdTitle"></h3><div id="mdText" style="color:var(--hint);font-size:13px"></div>
+  <input class="f" id="mdInput" inputmode="decimal">
+  <div class="btns"><button class="btn ghost" id="mdCancel">Отмена</button><button class="btn" id="mdOk">OK</button></div>
+</div></div>
+
+<script src="store.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let META = null, txType = 'expense', curCat = null, ym = null, hym = null, charts = {};
+const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const COLORS = ['#2f80ed','#e5484d','#2eae6d','#e8a317','#9b51e0','#00a3bf','#f2994a','#eb5797','#6fcf97','#56ccf2','#bb6bd9','#828282','#219653','#f2c94c','#4f4f4f'];
+
+const fmt = n => Store.money(n);
+const haptic = t => { try { navigator.vibrate?.(t === 'error' ? [30, 40, 30] : 15); } catch (e) {} };
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 1800); }
+
+// Локальный «сервер»: те же адреса, что были у API, но всё считается на телефоне
+async function api(path, opts = {}) {
+  try { return await Store.handle(opts.method || 'GET', path, opts.body ? JSON.parse(opts.body) : null); }
+  catch (e) { toast(e.message); haptic('error'); throw e; }
+}
+const post = (p, b) => api(p, {method: 'POST', body: JSON.stringify(b)});
+const del = p => api(p, {method: 'DELETE'});
+
+function confirmBox(text) { return Promise.resolve(confirm(text)); }
+function ask(title, text = '', value = '', mode = 'decimal') {
+  return new Promise(res => {
+    $('#mdTitle').textContent = title; $('#mdText').textContent = text;
+    const inp = $('#mdInput'); inp.value = value; inp.inputMode = mode;
+    $('#modal').classList.add('on'); setTimeout(() => inp.focus(), 50);
+    const done = v => { $('#modal').classList.remove('on'); $('#mdOk').onclick = $('#mdCancel').onclick = null; res(v); };
+    $('#mdOk').onclick = () => done(inp.value); $('#mdCancel').onclick = () => done(null);
+  });
+}
+const ymShift = (v, d) => { let [y, m] = v.split('-').map(Number); m += d; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } return `${y}-${String(m).padStart(2,'0')}`; };
+const ymTitle = v => { const [y, m] = v.split('-').map(Number); return `${MONTHS[m-1]} ${y}`; };
+const curYm = () => Store.today().slice(0, 7);
+
+// ---------- вкладки ----------
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === 'p-' + b.dataset.p));
+  if (b.dataset.p === 'stats') loadStats();
+  if (b.dataset.p === 'hist') loadHist();
+  if (b.dataset.p === 'goals') loadGoals();
+  if (b.dataset.p === 'set') loadSettings();
+  window.scrollTo(0, 0);
+});
+
+// ---------- добавление ----------
+function renderCats() {
+  const cats = META[txType];
+  if (!cats[curCat]) curCat = Object.keys(cats)[0];
+  $('#cats').innerHTML = Object.entries(cats).map(([c, e]) =>
+    `<button class="cat ${c === curCat ? 'on' : ''}" data-c="${esc(c)}"><b>${e}</b>${esc(c)}</button>`).join('');
+  $('#cats').querySelectorAll('.cat').forEach(b => b.onclick = () => { curCat = b.dataset.c; renderCats(); });
+}
+document.querySelectorAll('#typeSeg button').forEach(b => b.onclick = () => {
+  txType = b.dataset.t; curCat = null;
+  document.querySelectorAll('#typeSeg button').forEach(x => x.classList.toggle('on', x === b));
+  renderCats();
+});
+async function save() {
+  const amount = $('#amount').value.replace(/\s/g, '').replace(',', '.');
+  if (!(parseFloat(amount) > 0)) { toast('Введите сумму'); haptic('error'); $('#amount').focus(); return; }
+  await post('/api/tx', {type: txType, amount, category: curCat, note: $('#note').value, date: $('#date').value});
+  haptic('success');
+  toast(`${txType === 'expense' ? 'Расход' : 'Доход'} ${fmt(parseFloat(amount))} сохранён`);
+  $('#amount').value = ''; $('#note').value = ''; $('#amount').blur();
+}
+$('#saveBtn').onclick = save;
+$('#amount').addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+
+// ---------- аналитика ----------
+function chart(id, cfg) { if (!window.Chart) return; charts[id]?.destroy(); charts[id] = new Chart($('#' + id), cfg); }
+function catRow(r, total, isExp) {
+  let pct = total ? r.amount / total * 100 : 0, cls = '', right = fmt(r.amount), sub = `${r.share}%`;
+  if (isExp && r.budget) {
+    pct = Math.min(r.amount / r.budget * 100, 100);
+    cls = r.amount > r.budget ? 'over' : (r.amount > r.budget * .8 ? 'warn' : '');
+    sub = `лимит ${fmt(r.budget)} · ${r.amount > r.budget ? 'превышен на ' + fmt(r.amount - r.budget) : 'осталось ' + fmt(r.budget - r.amount)}`;
+  } else if (isExp && r.prev) {
+    const d = r.amount - r.prev; sub += ` · ${d >= 0 ? '+' : '−'}${fmt(Math.abs(d))} к прошлому месяцу`;
+  }
+  return `<div class="row" ${isExp ? `data-c="${esc(r.category)}"` : ''}><div class="ic">${r.emoji}</div>
+    <div class="mid">${esc(r.category)}<small>${sub}</small><div class="bar"><i class="${cls}" style="width:${pct}%"></i></div></div>
+    <div class="sum">${right}</div></div>`;
+}
+async function loadStats() {
+  ym = ym || curYm();
+  $('#mTitle').textContent = ymTitle(ym); $('#mNext').disabled = ym >= curYm();
+  const s = await api('/api/summary?month=' + ym);
+  $('#sInc').textContent = fmt(s.income); $('#sExp').textContent = fmt(s.expense);
+  $('#sBal').textContent = fmt(s.balance); $('#sBal').className = s.balance >= 0 ? 'pos' : 'neg';
+  $('#sRate').textContent = s.savings_rate == null ? '—' : s.savings_rate + '%';
+  $('#forecastCard').style.display = s.is_current && s.expense ? '' : 'none';
+  $('#forecast').innerHTML = `Повседневные траты: <b>${fmt(s.avg_daily_expense)}</b> в день (без аренды, кредитов, связи и подписок).<br>Прогноз расходов на месяц: <b>${fmt(s.forecast_expense)}</b>` +
+    (s.income ? `<br>Чтобы не уйти в минус, до конца месяца можно тратить <b>${fmt(Math.max(s.income - s.expense, 0) / Math.max(s.days_left, 1))}</b> в день.` : '');
+  $('#advice').innerHTML = s.advice.map(t => `<div class="tip">${esc(t)}</div>`).join('');
+
+  const ex = s.expense_by_cat.filter(r => r.amount > 0);
+  $('#pie').style.display = ex.length ? '' : 'none';
+  if (ex.length) chart('pie', {type: 'doughnut', data: {labels: ex.map(r => r.emoji + ' ' + r.category),
+    datasets: [{data: ex.map(r => r.amount), backgroundColor: COLORS, borderWidth: 0}]},
+    options: {cutout: '62%', plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => ' ' + fmt(c.raw)}}}}});
+  $('#expCats').innerHTML = s.expense_by_cat.length ? s.expense_by_cat.map(r => catRow(r, s.expense, true)).join('') : '<div class="empty">Расходов нет</div>';
+  $('#expCats').querySelectorAll('.row').forEach(el => el.onclick = () => editBudget(el.dataset.c));
+  $('#incCats').innerHTML = s.income_by_cat.length ? s.income_by_cat.map(r => catRow(r, s.income, false)).join('') : '<div class="empty">Доходов нет</div>';
+
+  const base = Math.max(s.income, s.expense) || 1, sp = s.split;
+  $('#split').innerHTML = [[sp.needs, '#2f80ed'], [sp.wants, '#e8a317'], [sp.savings, '#2eae6d']]
+    .map(([v, c]) => `<i style="width:${v / base * 100}%;background:${c}"></i>`).join('');
+  $('#splitText').innerHTML = s.income
+    ? `Нужное: <b>${Math.round(sp.needs / s.income * 100)}%</b> · Желания: <b>${Math.round(sp.wants / s.income * 100)}%</b> · Накопления: <b>${Math.round(sp.savings / s.income * 100)}%</b>`
+    : 'Добавьте доходы, чтобы увидеть распределение.';
+
+  const css = getComputedStyle(document.body), hint = css.getPropertyValue('--hint').trim() || '#888';
+  const axes = {x: {ticks: {color: hint, font: {size: 10}}, grid: {display: false}}, y: {ticks: {color: hint, font: {size: 10}}, grid: {color: 'rgba(128,128,128,.15)'}}};
+  chart('daily', {type: 'bar', data: {labels: s.daily.map(d => +d.date.slice(8)),
+    datasets: [{data: s.daily.map(d => d.expense), backgroundColor: '#e5484d', borderRadius: 3}]},
+    options: {plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => ' ' + fmt(c.raw)}}}, scales: axes}});
+  chart('trend', {type: 'bar', data: {labels: s.trend.map(t => MONTHS[+t.month.slice(5) - 1].slice(0, 3)),
+    datasets: [{label: 'Доходы', data: s.trend.map(t => t.income), backgroundColor: '#2eae6d', borderRadius: 4},
+               {label: 'Расходы', data: s.trend.map(t => t.expense), backgroundColor: '#e5484d', borderRadius: 4}]},
+    options: {plugins: {legend: {labels: {color: hint, boxWidth: 10}}, tooltip: {callbacks: {label: c => ' ' + c.dataset.label + ': ' + fmt(c.raw)}}}, scales: axes}});
+}
+async function editBudget(cat) {
+  const cur = META.budgets[cat] || '';
+  const v = await ask(`Лимит: ${cat}`, 'Сколько в месяц вы готовы тратить на эту категорию? Пусто — убрать лимит.', cur);
+  if (v === null) return;
+  await post('/api/budgets', {category: cat, amount: v.replace(/\s/g, '').replace(',', '.') || 0});
+  META.budgets = (await api('/api/meta')).budgets; haptic('success'); loadStats();
+}
+$('#mPrev').onclick = () => { ym = ymShift(ym, -1); loadStats(); };
+$('#mNext').onclick = () => { ym = ymShift(ym, 1); loadStats(); };
+
+// ---------- история ----------
+async function loadHist() {
+  hym = hym || curYm();
+  $('#hTitle').textContent = ymTitle(hym); $('#hNext').disabled = hym >= curYm();
+  const list = await api('/api/tx?month=' + hym);
+  if (!list.length) { $('#hist').innerHTML = '<div class="empty">Операций нет</div>'; return; }
+  const byDay = {};
+  list.forEach(t => (byDay[t.tx_date] ??= []).push(t));
+  $('#hist').innerHTML = Object.entries(byDay).map(([d, ts]) => {
+    const dayExp = ts.filter(t => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
+    const label = new Date(d + 'T00:00').toLocaleDateString('ru-RU', {day: 'numeric', month: 'long', weekday: 'short'});
+    return `<div class="day"><span>${label}</span><span>${dayExp ? '−' + fmt(dayExp) : ''}</span></div>` + ts.map(t => {
+      const e = META[t.type][t.category] || '📦';
+      return `<div class="row"><div class="ic">${e}</div><div class="mid">${esc(t.category)}<small>${esc(t.note) || '&nbsp;'}</small></div>
+        <div class="sum ${t.type === 'income' ? 'pos' : ''}">${t.type === 'income' ? '+' : '−'}${fmt(t.amount)}</div>
+        <button class="x" data-id="${t.id}">×</button></div>`;
+    }).join('');
+  }).join('');
+  $('#hist').querySelectorAll('.x').forEach(b => b.onclick = async () => {
+    if (!await confirmBox('Удалить эту запись?')) return;
+    await del('/api/tx/' + b.dataset.id); haptic('success'); loadHist();
+  });
+}
+$('#hPrev').onclick = () => { hym = ymShift(hym, -1); loadHist(); };
+$('#hNext').onclick = () => { hym = ymShift(hym, 1); loadHist(); };
+
+// ---------- цели ----------
+async function loadGoals() {
+  const goals = await api('/api/goals');
+  $('#goals').innerHTML = goals.length ? goals.map(g => {
+    const pct = Math.min(g.saved / g.target * 100, 100);
+    let sub = `${fmt(g.saved)} из ${fmt(g.target)} · ${Math.floor(pct)}%`;
+    if (g.deadline && g.saved < g.target) {
+      const months = Math.max((new Date(g.deadline) - new Date(Store.today())) / 2.63e9, 0);
+      sub += months >= 1 ? ` · откладывать ${fmt((g.target - g.saved) / months)}/мес до ${new Date(g.deadline).toLocaleDateString('ru-RU')}`
+                         : ' · срок уже близко';
+    }
+    return `<div class="row"><div class="ic">${pct >= 100 ? '🏆' : '🎯'}</div>
+      <div class="mid">${esc(g.name)}<small>${sub}</small><div class="bar"><i style="width:${pct}%;background:var(--green)"></i></div></div>
+      <button class="x" data-dep="${g.id}" title="Пополнить" style="color:var(--accent)">＋</button>
+      <button class="x" data-del="${g.id}">×</button></div>`;
+  }).join('') : '<div class="empty">Целей пока нет. Начните с подушки безопасности — 3–6 месячных расходов.</div>';
+  $('#goals').querySelectorAll('[data-dep]').forEach(b => b.onclick = async () => {
+    const v = await ask('Пополнить цель', 'Сколько отложили? Для снятия введите сумму с минусом.');
+    if (!v) return;
+    await post(`/api/goals/${b.dataset.dep}/deposit`, {amount: v.replace(/\s/g, '').replace(',', '.')});
+    haptic('success'); loadGoals();
+  });
+  $('#goals').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!await confirmBox('Удалить цель?')) return;
+    await del('/api/goals/' + b.dataset.del); loadGoals();
+  });
+}
+$('#gAdd').onclick = async () => {
+  const name = $('#gName').value.trim(), target = $('#gTarget').value.replace(/\s/g, '').replace(',', '.');
+  if (!name || !(parseFloat(target) > 0)) { toast('Укажите название и сумму'); return; }
+  await post('/api/goals', {name, target, deadline: $('#gDeadline').value || null});
+  $('#gName').value = $('#gTarget').value = $('#gDeadline').value = ''; haptic('success'); loadGoals();
+};
+
+// ---------- быстрый ввод ----------
+async function quickAdd() {
+  const p = Store.parseQuick($('#quick').value);
+  if (!p) { toast('Напишите сумму и что купили, например «350 кофе»'); haptic('error'); return; }
+  await post('/api/tx', p);
+  haptic('success');
+  toast(`${p.type === 'expense' ? 'Расход' : 'Доход'} ${fmt(p.amount)} · ${META[p.type][p.category]} ${p.category}`);
+  $('#quick').value = ''; $('#quick').blur(); checkBackup();
+}
+$('#quickBtn').onclick = quickAdd;
+$('#quick').addEventListener('keydown', e => { if (e.key === 'Enter') quickAdd(); });
+
+// ---------- настройки и резервная копия ----------
+async function shareOrDownload(name, text, mime) {
+  const file = new File([text], name, {type: mime});
+  if (navigator.canShare?.({files: [file]})) {
+    try { await navigator.share({files: [file], title: name}); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
+}
+async function loadSettings() {
+  const s = Store.stats();
+  const est = await navigator.storage?.estimate?.().catch(() => null);
+  const persisted = await navigator.storage?.persisted?.().catch(() => false);
+  $('#storeInfo').innerHTML = `Записей: ${s.tx} · целей: ${s.goals}` +
+    (s.lastBackup ? `<br>Последняя копия: ${new Date(s.lastBackup).toLocaleDateString('ru-RU')}` : '<br>Копий ещё не было') +
+    (persisted ? '<br>✅ Защищено от автоочистки' : '');
+  $('#curName').textContent = Store.currency();
+}
+$('#exportJson').onclick = async () => {
+  if (await shareOrDownload(`finance-backup-${Store.today()}.json`, Store.exportJson(), 'application/json')) {
+    Store.markBackup(); toast('Копия сохранена'); loadSettings(); checkBackup();
+  }
+};
+$('#importJson').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (!await confirmBox('Заменить текущие данные данными из копии?')) return;
+  try { const n = await Store.importJson(await f.text()); toast(`Восстановлено записей: ${n}`); haptic('success'); loadSettings(); }
+  catch (err) { toast('Не получилось прочитать файл'); haptic('error'); }
+};
+$('#exportCsv').onclick = () => shareOrDownload(`finance-${Store.today()}.csv`, Store.exportCsv(), 'text/csv');
+$('#setCurrency').onclick = async () => {
+  const v = await ask('Валюта', 'Например: ₽, $, €, ₸', Store.currency(), 'text');
+  if (v && v.trim()) { await Store.setCurrency(v.trim().slice(0, 4)); META = await api('/api/meta'); loadSettings(); renderCats(); }
+};
+$('#wipe').onclick = async () => {
+  if (!await confirmBox('Удалить ВСЕ записи, цели и лимиты? Это нельзя отменить.')) return;
+  if (!await confirmBox('Точно удалить? Советую сначала сохранить копию.')) return;
+  await Store.wipe(); toast('Данные удалены'); loadSettings();
+};
+function checkBackup() {
+  const s = Store.stats(), days = s.lastBackup ? (Date.now() - s.lastBackup) / 864e5 : Infinity;
+  const show = s.tx >= 20 && days > 30;
+  $('#backupWarn').style.display = show ? '' : 'none';
+  if (show) $('#backupWarn').innerHTML = `💾 ${s.lastBackup ? 'Больше месяца без резервной копии.' : 'Вы ещё ни разу не сохраняли копию.'} <a href="#" id="goBackup" style="color:var(--accent)">Сохранить</a>`;
+  $('#goBackup')?.addEventListener('click', e => { e.preventDefault(); document.querySelector('[data-p="set"]').click(); });
+}
+
+// ---------- старт ----------
+(async () => {
+  try { await Store.init(); META = await api('/api/meta'); } catch (e) {
+    document.querySelector('.wrap').innerHTML = `<div class="card empty">Не удалось открыть хранилище: ${esc(e.message)}</div>`; return;
+  }
+  $('#date').value = Store.today(); $('#date').max = Store.today();
+  $('#amount').placeholder = '0 ' + META.currency;
+  renderCats(); checkBackup();
+  navigator.storage?.persist?.().catch(() => {});
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
